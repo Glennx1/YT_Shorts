@@ -10,6 +10,18 @@ video file via ffmpeg internally.
 import subprocess
 import json
 import os
+import re
+
+
+def extract_youtube_id(url: str) -> str | None:
+    patterns = [
+        r'(?:v=|\/v\/|embed\/|shorts\/|youtu\.be\/|\/embed\/|\/shorts\/)([a-zA-Z0-9_-]{11})',
+    ]
+    for pattern in patterns:
+        match = re.search(pattern, url)
+        if match:
+            return match.group(1)
+    return None
 
 
 def download_video(url: str, out_dir: str = "temp") -> dict:
@@ -23,8 +35,25 @@ def download_video(url: str, out_dir: str = "temp") -> dict:
     """
     os.makedirs(out_dir, exist_ok=True)
 
-    # Grab metadata first (fast, no download) so we know the video id/title
-    # even before the actual download finishes.
+    # 1. Try to extract video ID directly from the URL to check cache offline first
+    video_id = extract_youtube_id(url)
+    if video_id:
+        filepath = os.path.join(out_dir, f"{video_id}.mp4")
+        meta_filepath = os.path.join(out_dir, f"{video_id}.json")
+        if os.path.exists(filepath) and os.path.exists(meta_filepath):
+            try:
+                with open(meta_filepath, "r", encoding="utf-8") as f:
+                    cached_meta = json.load(f)
+                if "id" in cached_meta and "title" in cached_meta:
+                    return {
+                        "id": cached_meta["id"],
+                        "title": cached_meta["title"],
+                        "filepath": filepath,
+                    }
+            except Exception:
+                pass  # Fall back to yt-dlp if parsing cache fails
+
+    # 2. Get metadata via yt-dlp (hits network)
     meta_cmd = [
         "yt-dlp",
         "--dump-json",
@@ -38,7 +67,9 @@ def download_video(url: str, out_dir: str = "temp") -> dict:
 
     out_template = os.path.join(out_dir, f"{video_id}.%(ext)s")
     filepath = os.path.join(out_dir, f"{video_id}.mp4")
+    meta_filepath = os.path.join(out_dir, f"{video_id}.json")
 
+    # 3. Download if file doesn't exist
     if not os.path.exists(filepath):
         dl_cmd = [
             "yt-dlp",
@@ -49,6 +80,13 @@ def download_video(url: str, out_dir: str = "temp") -> dict:
             url,
         ]
         subprocess.run(dl_cmd, check=True)
+
+    # 4. Save metadata to JSON cache
+    try:
+        with open(meta_filepath, "w", encoding="utf-8") as f:
+            json.dump({"id": video_id, "title": title}, f, indent=2)
+    except Exception:
+        pass
 
     return {
         "id": video_id,
