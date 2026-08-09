@@ -1,0 +1,13 @@
+yt-dlp>=2024.8.6
+faster-whisper>=1.0.3
+google-genai>=2.17.0
+opencv-python>=4.10.0.84
+mediapipe>=0.10.14
+numpy>=1.26.4
+python-dotenv>=1.0.1
+
+# Optional — only needed if you set transcribe.py BACKEND = "openvino"
+# to run transcription on the Arc iGPU instead of CPU.
+# optimum-intel[openvino]>=1.19.0
+# librosa>=0.10.2
+# transformers>=4.44.0
